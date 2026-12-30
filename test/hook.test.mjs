@@ -124,6 +124,37 @@ test('ineligible consent tools are never auto-approved or sent to the model', as
   assert.equal(res.audit.source, 'inactive');
 });
 
+test('consent tools stay excluded even when autoAllowTools is wildcard', async () => {
+  for (const toolName of ['ExitPlanMode', 'AskUserQuestion', 'EnterPlanMode']) {
+    const temp = makeTempEnv();
+    writeConfig(temp, baseConfig(temp, { autoAllowTools: ['*'] }));
+    let called = false;
+    const res = await processHook(permissionRequest({
+      tool_name: toolName,
+      tool_input: { anything: true },
+    }), { env: temp.env, fetchImpl: async () => { called = true; throw new Error('no'); } });
+    assert.equal(res.output, null, toolName);
+    assert.equal(called, false, toolName);
+  }
+});
+
+test('credential-path write content is redacted in audit even when denied', async () => {
+  const temp = makeTempEnv();
+  writeConfig(temp, baseConfig(temp));
+  const res = await processHook(preToolUse({
+    tool_name: 'Write',
+    tool_input: {
+      file_path: path.join(temp.home, '.aws', 'credentials'),
+      content: 'TOP_SECRET_CONTENT_123',
+    },
+    cwd: temp.home,
+  }), { env: temp.env, fetchImpl: failFetch });
+  assert.equal(res.output.hookSpecificOutput.permissionDecision, 'deny');
+  const lines = fs.readFileSync(temp.auditPath, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(lines[0].input_summary.includes('TOP_SECRET_CONTENT_123'), false);
+  assert.ok(lines[0].input_summary.includes('[REDACTED]'));
+});
+
 test('PermissionRequest maps model allow/deny/ask verdicts to exact output shapes', async () => {
   const temp = makeTempEnv();
   writeConfig(temp, baseConfig(temp));

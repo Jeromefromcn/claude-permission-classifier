@@ -2,9 +2,10 @@ import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { loadConfig, isClassifierActive } from './config.mjs';
 import { getWorkspaceRoots, resolveToolPath } from './workspace.mjs';
-import { isEligibleTool, evaluateRules } from './rules.mjs';
+import { isEligibleTool, evaluateRules, NEVER_AUTO_DECIDE } from './rules.mjs';
 import { classifyWithModel } from './model.mjs';
 import { buildAuditRecord, writeAudit } from './audit.mjs';
+import { isCredentialPath } from './redact.mjs';
 
 export function buildPreToolUseOutput(decision, reason) {
   return {
@@ -44,6 +45,24 @@ function modelToolInput(toolName, toolInput, cwd) {
   };
 }
 
+function sanitizeSensitiveToolInput(toolName, toolInput, cwd) {
+  const resolved = resolveToolPath(toolName, toolInput, cwd);
+  if (!resolved || !isCredentialPath(resolved)) return toolInput;
+  if (!toolInput || typeof toolInput !== 'object') return toolInput;
+  const copy = Array.isArray(toolInput) ? [...toolInput] : { ...toolInput };
+  for (const field of ['content', 'new_string', 'old_string', 'new_source']) {
+    if (typeof copy[field] === 'string') copy[field] = '[REDACTED]';
+  }
+  if (Array.isArray(copy.edits)) {
+    copy.edits = copy.edits.map((edit) => (
+      edit && typeof edit === 'object'
+        ? { ...edit, old_string: '[REDACTED]', new_string: '[REDACTED]' }
+        : edit
+    ));
+  }
+  return copy;
+}
+
 export async function processHook(input, {
   env = process.env,
   fetchImpl = globalThis.fetch,
@@ -57,6 +76,7 @@ export async function processHook(input, {
   const toolName = typeof input.tool_name === 'string' ? input.tool_name : '';
   const toolInput = input.tool_input ?? {};
   const cwd = typeof input.cwd === 'string' && input.cwd ? input.cwd : process.cwd();
+  const auditToolInput = sanitizeSensitiveToolInput(toolName, toolInput, cwd);
   const loaded = loadConfig({ env });
   const config = loaded.config;
   const active = isClassifierActive(loaded, input.permission_mode);
@@ -71,7 +91,7 @@ export async function processHook(input, {
     source,
     ruleId,
     reason,
-    toolInput,
+    toolInput: auditToolInput,
   });
   const finish = (output, record) => {
     if (record) writeAudit(record, config, { env });
@@ -93,6 +113,10 @@ export async function processHook(input, {
       ? buildPreToolUseOutput('deny', deny.reason)
       : buildPermissionRequestDeny(deny.reason);
     return finish(output, makeRecord('deny', 'rule-deny', deny.reason, deny.ruleId));
+  }
+
+  if (NEVER_AUTO_DECIDE.has(toolName)) {
+    return finish(null, makeRecord('ask', 'inactive', 'consent/control tool is never auto-decided'));
   }
 
   if (event === 'PreToolUse' && !active) {
@@ -117,7 +141,7 @@ export async function processHook(input, {
 
   const verdict = await classifyWithModel({
     toolName,
-    toolInput: modelToolInput(toolName, toolInput, cwd),
+    toolInput: modelToolInput(toolName, auditToolInput, cwd),
     cwd,
     workspaceRoots,
     config,

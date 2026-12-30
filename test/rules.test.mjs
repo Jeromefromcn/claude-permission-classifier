@@ -30,6 +30,7 @@ test('analyzeBashCommand splits segments and detects shell metacharacters', () =
   assert.equal(a.hasShellMeta, true);
   assert.deepEqual(analyzeBashCommand('ls && pwd'), { segments: ['ls', 'pwd'], hasShellMeta: true });
   assert.deepEqual(analyzeBashCommand('ls | wc -l'), { segments: ['ls', 'wc -l'], hasShellMeta: true });
+  assert.deepEqual(analyzeBashCommand('ls & rm -rf /'), { segments: ['ls', 'rm -rf /'], hasShellMeta: true });
   assert.equal(analyzeBashCommand('echo $(whoami)').hasShellMeta, true);
   assert.deepEqual(analyzeBashCommand('ls'), { segments: ['ls'], hasShellMeta: false });
 });
@@ -51,6 +52,33 @@ test('allow rules accept simple read-only commands and refuse shell metacharacte
   assert.equal(evalAllow({ toolName: 'Bash', toolInput: {} }).matched, false);
   assert.equal(evalAllow({ toolName: 'Bash', toolInput: { command: 123 } }).matched, false);
   assert.equal(evalAllow({ toolName: 'Bash', toolInput: null }).matched, false);
+});
+
+test('allow rules reject mutating git, date, and hostname variants', () => {
+  for (const command of [
+    'git branch -D foo',
+    'git remote add origin https://example.com',
+    'git remote remove origin',
+    'git remote set-url origin https://example.com',
+    'git log --output=/tmp/x',
+    'git diff --output /tmp/x',
+    'git show --output=/tmp/x',
+    'date -s 2020-01-01',
+    'hostname evilname',
+  ]) {
+    assert.equal(evalAllow({ toolName: 'Bash', toolInput: { command } }).matched, false, command);
+  }
+  for (const command of [
+    'git branch --list',
+    'git branch -a',
+    'git branch --show-current',
+    'git remote -v',
+    'git remote show origin',
+    'date +%s',
+    'hostname',
+  ]) {
+    assert.equal(evalAllow({ toolName: 'Bash', toolInput: { command } }).matched, true, command);
+  }
 });
 
 test('deny rules catch dangerous commands including deny precedence across segments', () => {
@@ -75,6 +103,44 @@ test('deny rules catch dangerous commands including deny precedence across segme
   }
   assert.equal(evalDeny({ toolName: 'Bash', toolInput: { command: 123 } }).matched, false);
   assert.equal(evalDeny({ toolName: 'Bash', toolInput: null }).matched, false);
+});
+
+test('deny rules catch wrapper, background, substitution, and quoting variants', () => {
+  const commands = [
+    'ls & rm -rf /',
+    'sudo rm -rf /',
+    'sudo rm -rf ~',
+    'env rm -rf /',
+    'command rm -rf /',
+    'FOO=1 rm -rf /',
+    '"rm" -rf /',
+    'bash -c "rm -rf /"',
+    'sh -c "rm -rf /"',
+    'echo $(rm -rf /)',
+    'echo `rm -rf /`',
+    '(rm -rf /)',
+    'rm -rf $HOME/',
+    'rm -rf "$HOME"',
+  ];
+  for (const command of commands) {
+    const res = evalDeny({ toolName: 'Bash', toolInput: { command } });
+    assert.equal(res.matched, true, command);
+    assert.equal(res.ruleId, 'deny-rm-recursive-root', command);
+  }
+});
+
+test('force push rule handles flag ordering and refspec plus forms', () => {
+  for (const command of [
+    'git push origin main --force',
+    'git push origin main -f',
+    'git push --force-with-lease origin main',
+    'git push origin +main',
+    'git push origin +master',
+  ]) {
+    const res = evalDeny({ toolName: 'Bash', toolInput: { command } });
+    assert.equal(res.matched, true, command);
+  }
+  assert.equal(evalDeny({ toolName: 'Bash', toolInput: { command: 'git push origin main' } }).matched, false);
 });
 
 test('path rules match the canonical path and tolerate missing paths', () => {

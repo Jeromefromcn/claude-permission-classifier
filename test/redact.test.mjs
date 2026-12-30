@@ -18,6 +18,25 @@ test('redactText redacts bearer tokens, private keys, and API key shapes', () =>
   assert.equal(redactText('ls -la'), 'ls -la');
 });
 
+test('redactText covers key names, JSON, credential file, and URL credential shapes', () => {
+  assert.ok(redactText('SIGNING_KEY=abc123').includes('SIGNING_KEY=[REDACTED]'));
+  const json = '{"aws_secret_access_key": "abc123"}';
+  const redactedJson = redactText(json);
+  assert.equal(redactedJson.includes('abc123'), false);
+  assert.ok(redactedJson.includes('[REDACTED]'));
+  assert.equal(redactText('aws_secret_access_key = abc123').includes('abc123'), false);
+  const url = redactText('https://user:ghp_secret@host');
+  assert.equal(url.includes('ghp_secret'), false);
+  assert.ok(url.includes('[REDACTED]'));
+  const netrc = redactText('machine api.example login user password netrcsecret');
+  assert.equal(netrc.includes('netrcsecret'), false);
+  assert.ok(netrc.includes('[REDACTED]'));
+});
+
+test('redactText does not hide command substitutions', () => {
+  assert.equal(redactText('TOKEN=$(rm${IFS}-rf${IFS}/)'), 'TOKEN=$(rm${IFS}-rf${IFS}/)');
+});
+
 test('redactValue deep clones and redacts strings without mutating input', () => {
   const input = { command: 'curl -H "Authorization: Bearer x"', nested: ['a', { KEY: 's' }] };
   const output = redactValue(input);

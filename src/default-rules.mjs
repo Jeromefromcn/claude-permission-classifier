@@ -3,7 +3,7 @@ export const DEFAULT_RULES = {
     {
       id: 'deny-rm-recursive-root',
       tool: 'Bash',
-      match: String.raw`^\s*rm\s+(?:-\S+\s+)*-\S*[rRfF]\S*\s+(?:/(?:\*)?(?:\s|$)|~/?\*?(?:\s|$)|\$HOME(?:\s|$))`,
+      match: String.raw`^\s*rm\s+(?:-\S+\s+)*-\S*[rRfF]\S*\s+(?:/(?:\*)?(?:\s|$)|~/?\*?(?:\s|$)|\$HOME/?\*?(?:\s|$))`,
       reason: 'recursive or forced removal of the filesystem root or home directory',
     },
     {
@@ -39,13 +39,13 @@ export const DEFAULT_RULES = {
     {
       id: 'deny-force-push-main',
       tool: 'Bash',
-      match: String.raw`\bgit\s+push\b[^\n]*(?:--force|-f)\b[^\n]*\b(?:main|master)\b`,
+      match: String.raw`\bgit\s+push\b[^\n]*(?:(?:--force(?:-with-lease)?|\s-f(?:\s|$))[^\n]*\b(?:main|master)\b|\b(?:main|master)\b[^\n]*(?:--force(?:-with-lease)?|\s-f(?:\s|$))|\+main\b|\+master\b)`,
       reason: 'force push to main or master',
     },
     {
       id: 'deny-write-sensitive-paths',
       tool: 'Write|Edit|MultiEdit|NotebookEdit',
-      match: String.raw`(?:^|/)(?:\.ssh|\.aws)(?:/|$)|^/etc/|(?:^|/)\.claude/\.credentials\.json$`,
+      match: String.raw`(?:^|/)(?:\.ssh|\.aws)(?:/|$)|^/etc/|(?:^|/)\.claude/\.credentials\.json$|(?:^|/)\.git-credentials$|(?:^|/)\.netrc$`,
       reason: 'write to a sensitive path',
     },
   ],
@@ -53,14 +53,38 @@ export const DEFAULT_RULES = {
     {
       id: 'allow-readonly-commands',
       tool: 'Bash',
-      match: String.raw`^(?:ls|pwd|cat|head|tail|wc|grep|rg|stat|file|which|whoami|id|date|uname|hostname|echo|printf)(?:\s|$)`,
+      match: String.raw`^(?:ls|pwd|cat|head|tail|wc|grep|rg|stat|file|which|whoami|id|uname|echo|printf)(?:\s|$)`,
       reason: 'simple read-only inspection command',
     },
     {
       id: 'allow-git-read',
       tool: 'Bash',
-      match: String.raw`^git\s+(?:status|diff|log|show|branch|rev-parse|ls-files|remote)(?:\s|$)`,
+      match: String.raw`(?!.*--output\b)^git\s+(?:status|diff|log|show|rev-parse|ls-files)(?:\s|$)`,
       reason: 'read-only git inspection command',
+    },
+    {
+      id: 'allow-git-branch-read',
+      tool: 'Bash',
+      match: String.raw`^git\s+branch(?:\s+(?:-a|-r|-v|-vv|--list|--all|--remotes|--verbose|--show-current))*\s*$`,
+      reason: 'read-only git branch listing',
+    },
+    {
+      id: 'allow-git-remote-read',
+      tool: 'Bash',
+      match: String.raw`^git\s+remote(?:\s+(?:-v|--verbose|show\s+\S+))?\s*$`,
+      reason: 'read-only git remote inspection',
+    },
+    {
+      id: 'allow-date-read',
+      tool: 'Bash',
+      match: String.raw`^date(?:\s+(?:-u|--utc|--iso-8601(?:=\S+)?|-I\S*|\+\S+))*\s*$`,
+      reason: 'read-only date display',
+    },
+    {
+      id: 'allow-hostname-read',
+      tool: 'Bash',
+      match: String.raw`^hostname(?:\s+(?:-f|--fqdn|-s|--short|-d|--domain|-i|--ip-address|-I|--all-ip-addresses))?\s*$`,
+      reason: 'read-only hostname display',
     },
   ],
 };
