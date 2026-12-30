@@ -1,5 +1,8 @@
 # claude-permission-classifier
 
+[![CI](https://github.com/Jeromefromcn/claude-permission-classifier/actions/workflows/ci.yml/badge.svg)](https://github.com/Jeromefromcn/claude-permission-classifier/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 A local permission policy for Claude Code built with supported hooks
 (`PreToolUse` + `PermissionRequest`). It provides auto-mode-like approval on a
 stack using a local Anthropic-compatible LLM gateway with non-Claude models,
@@ -144,6 +147,11 @@ settings. Manual verification steps are in
   Claude Code, or synthesize server-side `safeguard_results`.
 - `auto` permission mode hook interaction is version-dependent and not relied
   on.
+- Report vulnerabilities per [SECURITY.md](SECURITY.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, tests, and ground rules, and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for community expectations.
 
 ## References
 
@@ -153,3 +161,7 @@ settings. Manual verification steps are in
 - [Claude Code: Hooks reference](https://code.claude.com/docs/en/hooks)
 - [Claude Code: Environment variables](https://code.claude.com/docs/en/env-vars)
 - [claude-code-router](https://github.com/musistudio/claude-code-router)
+
+## License
+
+[MIT](LICENSE)

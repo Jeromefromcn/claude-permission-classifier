@@ -2,6 +2,15 @@
   "name": "claude-permission-classifier",
   "version": "0.1.0",
   "private": true,
+  "description": "Local permission classifier hook for Claude Code using deterministic rules and a local Anthropic-compatible gateway model.",
+  "license": "MIT",
+  "repository": "https://github.com/Jeromefromcn/claude-permission-classifier",
+  "keywords": [
+    "claude-code",
+    "hooks",
+    "permissions",
+    "classifier"
+  ],
   "type": "module",
   "engines": {
     "node": ">=20"
